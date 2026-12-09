@@ -409,3 +409,122 @@ describe('lookup endpoints', () => {
     expect(response.body).toMatchObject({ stats: { linkCount: 5 } });
   });
 });
+
+describe('shortest path', () => {
+  it('returns the verses and the link between them', async () => {
+    const response = await get('/api/v1/cross-references/path?from=John.3.16&to=Rom.5.8');
+    expect(response.status).toBe(200);
+    const body = response.body as {
+      found: boolean;
+      hops: number;
+      query: { from: { osis: string }; to: { osis: string } };
+      verses: { osis: string; text?: string }[];
+      links: { id: number; from: string; target: string; votes: number; step: number }[];
+      params: { direction: string; maxDepth: number };
+      stats: { visitedVerses: number; elapsedMs: number };
+    };
+    expect(body.found).toBe(true);
+    expect(body.hops).toBe(1);
+    expect(body.query).toMatchObject({
+      from: { osis: 'John.3.16' },
+      to: { osis: 'Rom.5.8' },
+    });
+    expect(body.verses.map((verse) => verse.osis)).toEqual(['John.3.16', 'Rom.5.8']);
+    expect(body.verses[1]?.text).toBe(`Verse number ${String(ROM_5_8)}.`);
+    expect(body.links).toHaveLength(1);
+    expect(body.links[0]).toMatchObject({
+      from: 'John.3.16',
+      target: 'Rom.5.8',
+      votes: 100,
+      step: 0,
+    });
+    expect(body.params).toMatchObject({ direction: 'both', maxDepth: 6 });
+    expect(body.stats.visitedVerses).toBeGreaterThan(1);
+  });
+
+  it('follows a link backwards when the directions are both ways', async () => {
+    const response = await get('/api/v1/cross-references/path?from=John.3.16&to=Rev.22.21');
+    const body = response.body as { hops: number; links: { direction: string }[] };
+    expect(body.hops).toBe(1);
+    expect(body.links[0]?.direction).toBe('incoming');
+  });
+
+  it('cannot follow a link backwards in a directed path', async () => {
+    const response = await get(
+      '/api/v1/cross-references/path?from=John.3.16&to=Rev.22.21&direction=outgoing&maxDepth=1',
+    );
+    expect(response.status).toBe(200);
+    const body = response.body as {
+      found: boolean;
+      hops: number | null;
+      verses: unknown[];
+      links: unknown[];
+      message: string;
+    };
+    expect(body.found).toBe(false);
+    expect(body.hops).toBeNull();
+    expect(body.verses).toEqual([]);
+    expect(body.links).toEqual([]);
+    expect(body.message).toBe('No path within 1 link between John 3:16 and Revelation 22:21.');
+  });
+
+  it('returns a zero-hop path for the same verse', async () => {
+    const response = await get('/api/v1/cross-references/path?from=John.3.16&to=John.3.16');
+    expect(response.body).toMatchObject({
+      found: true,
+      hops: 0,
+      links: [],
+      verses: [{ osis: 'John.3.16' }],
+    });
+  });
+
+  it('honours maxDepth', async () => {
+    const response = await get(
+      '/api/v1/cross-references/path?from=John.3.16&to=Eph.2.8&maxDepth=0',
+    );
+    expect(response.body).toMatchObject({ found: false, hops: null });
+  });
+
+  it('drops verse text when asked to', async () => {
+    const response = await get(
+      '/api/v1/cross-references/path?from=John.3.16&to=Rom.5.8&includeText=false',
+    );
+    const body = response.body as { verses: { text?: string }[] };
+    expect(body.verses).toHaveLength(2);
+    expect(body.verses[0]?.text).toBeUndefined();
+  });
+
+  it('rejects a direction a path cannot take', async () => {
+    const response = await get(
+      '/api/v1/cross-references/path?from=John.3.16&to=Rom.5.8&direction=incoming',
+    );
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: { code: 'invalid_direction' } });
+  });
+
+  it('rejects a depth beyond the hard ceiling', async () => {
+    const response = await get(
+      '/api/v1/cross-references/path?from=John.3.16&to=Rom.5.8&maxDepth=13',
+    );
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({
+      error: { code: 'invalid_parameter', param: 'maxDepth' },
+    });
+  });
+
+  it('names the faulty endpoint parameter', async () => {
+    const response = await get('/api/v1/cross-references/path?from=Nope&to=Rom.5.8');
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: { code: 'invalid_reference', param: 'from' } });
+
+    const unknown = await get('/api/v1/cross-references/path?from=John.99.1&to=Rom.5.8');
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toMatchObject({ error: { code: 'no_such_verse' } });
+  });
+
+  it('lists the path endpoint in the metadata', async () => {
+    const response = await get('/api/v1/meta');
+    const body = response.body as { endpoints: string[] };
+    expect(body.endpoints).toContain('GET /api/v1/cross-references/path?from={osis}&to={osis}');
+  });
+});

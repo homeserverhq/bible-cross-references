@@ -3,16 +3,17 @@ import { parseOsisId, type VerseIndex } from '../src/core/bible/verse-ref.ts';
 import { CANONICAL_VERSIFICATION } from '../src/core/bible/versification.ts';
 import { isTranslationId, type TranslationId } from '../src/core/datasets/ids.ts';
 import type { TraversalDirection, TraversalPattern } from '../src/cross-references/traverse.ts';
+import type { PathDirection } from '../src/cross-references/path.ts';
 import { badRequest, notFound } from './errors.ts';
 
-export function parseVerseOsis(value: string | null): VerseIndex {
+export function parseVerseOsis(value: string | null, param = 'osis'): VerseIndex {
   const osis = value?.trim() ?? '';
   const ref = parseOsisId(osis);
   if (ref === undefined) {
     throw badRequest(
       'invalid_reference',
       `"${osis}" is not an OSIS verse ID such as John.3.16.`,
-      'osis',
+      param,
     );
   }
   const index = CANONICAL_VERSIFICATION.indexOf(ref);
@@ -40,6 +41,21 @@ export function parseDirection(
   throw badRequest(
     'invalid_direction',
     'direction must be "outgoing", "incoming" or "both".',
+    'direction',
+  );
+}
+
+export function parsePathDirection(value: string | null, fallback: PathDirection): PathDirection {
+  if (value === null || value.trim() === '') {
+    return fallback;
+  }
+  const direction = normalized(value);
+  if (direction === 'both' || direction === 'outgoing') {
+    return direction;
+  }
+  throw badRequest(
+    'invalid_direction',
+    'direction must be "both" or "outgoing" for a path.',
     'direction',
   );
 }

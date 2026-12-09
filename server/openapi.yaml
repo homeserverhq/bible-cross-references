@@ -42,6 +42,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Meta' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/cross-references/path:
+    get:
+      summary: The shortest chain of cross-references between two verses
+      description: |
+        Breadth-first search over the cross-reference graph. `direction=both` treats a link as an
+        edge either way; `outgoing` follows every link from source to target only. Among paths of
+        the same length the search prefers higher-voted links. A missing path is a normal answer:
+        `found` is `false` and `message` explains the cap that was reached. `from` and `to` are
+        OSIS verse IDs; `hops` is the number of links, so `verses.length === hops + 1`.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, example: John.3.16 }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, example: Rom.5.8 }
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [both, outgoing]
+            default: both
+        - name: minVotes
+          in: query
+          description: Integer threshold, or `all` for every link including downvoted ones.
+          schema:
+            oneOf:
+              - type: integer
+              - type: string
+                const: all
+            default: 4
+        - name: maxDepth
+          in: query
+          description: Maximum number of links between the two verses.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 12
+            default: 6
+        - name: translation
+          in: query
+          schema: { $ref: '#/components/schemas/TranslationId' }
+        - name: includeText
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Path result, found or not.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PathResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/cross-references/{osis}:
     get:
       summary: Traverse the cross-reference graph from one verse
@@ -490,6 +547,51 @@ components:
             returnedVerses: { type: integer }
             returnedLinks: { type: integer }
             elapsedMs: { type: integer }
+    PathResponse:
+      type: object
+      required: [apiVersion, dataset, query, params, translation, found, hops, verses, links, stats]
+      properties:
+        apiVersion: { type: string }
+        dataset: { $ref: '#/components/schemas/Dataset' }
+        query:
+          type: object
+          required: [from, to]
+          properties:
+            from: { $ref: '#/components/schemas/PathEnd' }
+            to: { $ref: '#/components/schemas/PathEnd' }
+        params:
+          type: object
+          additionalProperties: true
+        translation: { $ref: '#/components/schemas/Translation' }
+        found: { type: boolean }
+        hops: { type: [integer, 'null'] }
+        message: { type: string }
+        verses:
+          type: array
+          items: { $ref: '#/components/schemas/Verse' }
+        links:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Link'
+              - type: object
+                required: [direction, step]
+                properties:
+                  direction: { $ref: '#/components/schemas/Direction' }
+                  step: { type: integer }
+        stats:
+          type: object
+          required: [visitedVerses, elapsedMs]
+          properties:
+            visitedVerses: { type: integer }
+            elapsedMs: { type: integer }
+    PathEnd:
+      type: object
+      required: [osis, reference, verseIndex]
+      properties:
+        osis: { type: string }
+        reference: { type: string }
+        verseIndex: { type: integer }
     Meta:
       type: object
       required: [apiVersion, dataset, defaults, limits, translations, endpoints]

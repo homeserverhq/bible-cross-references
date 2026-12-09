@@ -348,7 +348,7 @@ class BibleCRClient:
     # Cross-References
     # =========================================================================
 
-    async def traverse_cross_references(
+    async def find_related_verses(
         self,
         osis: str,
         api_key: Optional[str] = None,
@@ -384,6 +384,37 @@ class BibleCRClient:
             for verse in level.get("verses", []) if isinstance(level, dict) else []:
                 if isinstance(verse, dict) and isinstance(verse.get("osis"), str):
                     verse["webUrl"] = self.web_url(verse["osis"], translation)
+        return _denormalize_response(data)
+
+    async def connect_verses(
+        self,
+        from_osis: str,
+        to_osis: str,
+        api_key: Optional[str] = None,
+        direction: str = "both",
+        min_votes: str = "4",
+        max_depth: int = 6,
+        translation: str = "kjv",
+        include_text: bool = True,
+        include_all_fields: bool = False,
+    ) -> Any:
+        params: dict[str, Any] = {
+            "from": from_osis,
+            "to": to_osis,
+            "direction": direction,
+            "minVotes": min_votes,
+            "maxDepth": max_depth,
+            "translation": translation,
+            "includeText": "true" if include_text else "false",
+        }
+        data = await self.get("/api/v1/cross-references/path", api_key, params=params)
+        verses = data.get("verses", [])
+        if not include_all_fields:
+            verses = _filter_fields(verses, COMMON_FIELDS["verse"])
+        for verse in verses:
+            if isinstance(verse, dict) and isinstance(verse.get("osis"), str):
+                verse["webUrl"] = self.web_url(verse["osis"], translation)
+        data["verses"] = verses
         return _denormalize_response(data)
 
     async def get_link(

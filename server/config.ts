@@ -9,6 +9,13 @@ import type { TraversalPattern } from '../src/cross-references/traverse.ts';
  */
 export const MAX_DEPTH = 2;
 
+/**
+ * The hard ceiling on a shortest path. A search from any verse reaches the whole connected graph
+ * in about ten hops, so this bound is generous rather than restrictive; it exists to keep a
+ * request finite.
+ */
+export const MAX_PATH_DEPTH = 12;
+
 export interface ServerConfig {
   readonly port: number;
   readonly host: string;

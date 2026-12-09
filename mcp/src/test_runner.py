@@ -72,7 +72,10 @@ EXPECTED_TOOLS = {
     "get_verse",
     "search_verses",
     "resolve_reference",
-    "traverse_cross_references",
+    "find_related_verses",
+    "visualize_related_verses",
+    "connect_verses",
+    "visualize_connected_verses",
     "get_link",
     "get_cross_reference_stats",
 }
@@ -566,7 +569,7 @@ def check_search_urls(verses: list[dict[str, Any]]) -> Optional[str]:
     return None
 
 
-def check_traverse(data: Any) -> Optional[str]:
+def check_related(data: Any) -> Optional[str]:
     if not isinstance(data, dict):
         return "expected a dict"
     levels = data.get("levels")
@@ -587,8 +590,8 @@ def check_traverse(data: Any) -> Optional[str]:
     return None
 
 
-def check_traverse_human(data: Any) -> Optional[str]:
-    problem = check_traverse(data)
+def check_related_human(data: Any) -> Optional[str]:
+    problem = check_related(data)
     if problem:
         return problem
     query = data.get("query")
@@ -597,12 +600,175 @@ def check_traverse_human(data: Any) -> Optional[str]:
     return None
 
 
-def check_traverse_random(data: Any) -> Optional[str]:
-    problem = check_traverse(data)
+def check_related_random(data: Any) -> Optional[str]:
+    problem = check_related(data)
     if problem:
         return problem
     if data.get("randomSeed") is None:
         return "RANDOM traversal did not return randomSeed"
+    return None
+
+
+def check_mermaid(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    mermaid = data.get("mermaid")
+    stats = data.get("stats")
+    if not isinstance(mermaid, str) or not mermaid.startswith("flowchart LR"):
+        return "missing Mermaid flowchart"
+    if not isinstance(stats, dict):
+        return "missing stats"
+    nodes = stats.get("nodes")
+    edges = stats.get("edges")
+    if not isinstance(nodes, int) or nodes < 2:
+        return f"expected at least two nodes, got {nodes}"
+    if not isinstance(edges, int) or edges < 1:
+        return f"expected at least one edge, got {edges}"
+    if mermaid.count("-->") != edges:
+        return f"expected {edges} edges in the diagram, found {mermaid.count('-->')}"
+    if '["John 3:16"]' not in mermaid:
+        return "root node is missing"
+    if "classDef root" not in mermaid:
+        return "root node is not styled"
+    if "click " not in mermaid:
+        return "no clickable links"
+    if "https://bible.example.org/?ref=John.3.16" not in mermaid:
+        return "root link is missing"
+    return None
+
+
+def check_mermaid_repeat(data: Any) -> Optional[str]:
+    previous = store.get("mermaid")
+    if not isinstance(previous, dict):
+        return "no stored diagram to compare with"
+    if data.get("mermaid") != previous.get("mermaid"):
+        return "the same seed produced a different diagram"
+    return None
+
+
+def check_mermaid_single(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    mermaid = data.get("mermaid")
+    stats = data.get("stats")
+    if not isinstance(mermaid, str) or not isinstance(stats, dict):
+        return "missing Mermaid source or stats"
+    if stats.get("nodes") != 1 or stats.get("edges") != 0:
+        return f"expected one node and no edges, got {stats}"
+    if "-->" in mermaid:
+        return "a single-verse diagram should have no edges"
+    if '["John 3:16"]' not in mermaid:
+        return "root node is missing"
+    return None
+
+
+def check_connected_mermaid(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    if data.get("found") is not True:
+        return f"expected found=true, got {data.get('found')}"
+    mermaid = data.get("mermaid")
+    stats = data.get("stats")
+    if not isinstance(mermaid, str) or not mermaid.startswith("flowchart LR"):
+        return "missing Mermaid flowchart"
+    if not isinstance(stats, dict):
+        return "missing stats"
+    if stats.get("nodes") != 2 or stats.get("edges") != 1 or stats.get("hops") != 1:
+        return f"unexpected stats: {stats}"
+    if mermaid.count("-->") != 1:
+        return f"expected one arrow, found {mermaid.count('-->')}"
+    if '["John 3:16"]' not in mermaid or '["Romans 5:8"]' not in mermaid:
+        return "path endpoints are missing from the diagram"
+    if "classDef start" not in mermaid or "classDef goal" not in mermaid:
+        return "the endpoints are not styled"
+    if "https://bible.example.org/?ref=John.3.16" not in mermaid:
+        return "start link is missing"
+    if "https://bible.example.org/?ref=Rom.5.8" not in mermaid:
+        return "goal link is missing"
+    return None
+
+
+def check_connected_mermaid_single(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    mermaid = data.get("mermaid")
+    stats = data.get("stats")
+    if not isinstance(mermaid, str) or not isinstance(stats, dict):
+        return "missing Mermaid source or stats"
+    if stats.get("nodes") != 1 or stats.get("edges") != 0 or stats.get("hops") != 0:
+        return f"unexpected stats: {stats}"
+    if "-->" in mermaid:
+        return "a zero-hop diagram should have no arrows"
+    return None
+
+
+def check_connected_mermaid_missing(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    if data.get("found") is not False:
+        return f"expected found=false, got {data.get('found')}"
+    if data.get("mermaid") is not None:
+        return "a missing path should not return a diagram"
+    message = data.get("message")
+    if not isinstance(message, str) or "No path within 0 links" not in message:
+        return f"unexpected message: {message}"
+    if data.get("stats", {}).get("nodes") != 0:
+        return "a missing path should have no nodes"
+    return None
+
+
+def check_connect(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    if data.get("found") is not True:
+        return f"expected a found path, got {data.get('found')}"
+    hops = data.get("hops")
+    if not isinstance(hops, int) or hops < 1:
+        return f"expected at least one hop, got {hops}"
+    verses = data.get("verses")
+    links = data.get("links")
+    if not isinstance(verses, list) or not isinstance(links, list):
+        return "missing verses or links"
+    if len(verses) != hops + 1:
+        return f"expected {hops + 1} verses for {hops} hops, got {len(verses)}"
+    if len(links) != hops:
+        return f"expected {hops} links, got {len(links)}"
+    if verses[0].get("osis") != "John.3.16" or verses[-1].get("osis") != "Rom.5.8":
+        return f"unexpected endpoints: {verses[0].get('osis')} -> {verses[-1].get('osis')}"
+    for offset, verse in enumerate(verses):
+        problem = check_record_web_url(verse, str(verse.get("osis")))
+        if problem:
+            return problem
+        if offset < len(links) and links[offset].get("step") != offset:
+            return f"link {offset} reports step {links[offset].get('step')}"
+    return None
+
+
+def check_connect_same(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    if data.get("found") is not True or data.get("hops") != 0:
+        return f"expected a zero-hop path, got found={data.get('found')} hops={data.get('hops')}"
+    verses = data.get("verses")
+    if not isinstance(verses, list) or len(verses) != 1:
+        return f"expected one verse, got {verses}"
+    if data.get("links") != []:
+        return f"expected no links, got {data.get('links')}"
+    return check_record_web_url(verses[0], "John.3.16")
+
+
+def check_connect_missing(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    if data.get("found") is not False:
+        return f"expected found=false, got {data.get('found')}"
+    if data.get("hops") is not None:
+        return f"expected null hops, got {data.get('hops')}"
+    if data.get("verses") != [] or data.get("links") != []:
+        return "expected empty verses and links"
+    message = data.get("message")
+    if not isinstance(message, str) or "No path within 0 links" not in message:
+        return f"unexpected message: {message}"
     return None
 
 
@@ -900,16 +1066,16 @@ async def main():
         log("\n=== Phase 4: Cross-References ===")
         await run_test_with_store(
             session,
-            "D1 traverse John 3:16 depth 1",
-            "traverse_cross_references",
+            "D1 find_related_verses John 3:16 depth 1",
+            "find_related_verses",
             {"reference": "John 3:16", "depth": 1, "maxNodes": 5},
             store_key="traverse",
-            check=check_traverse_human,
+            check=check_related_human,
         )
         await run_test(
             session,
-            "D2 traverse John.3.16 depth 2 random",
-            "traverse_cross_references",
+            "D2 find_related_verses John.3.16 depth 2 random",
+            "find_related_verses",
             {
                 "reference": "John.3.16",
                 "depth": 2,
@@ -918,18 +1084,82 @@ async def main():
                 "maxNodes": 5,
                 "includeText": False,
             },
-            check=check_traverse_random,
+            check=check_related_random,
+        )
+        await run_test_with_store(
+            session,
+            "D3 visualize_related_verses John 3:16",
+            "visualize_related_verses",
+            {"reference": "John.3.16", "pattern": "RANDOM", "seed": "12345", "maxNodes": 10},
+            store_key="mermaid",
+            check=check_mermaid,
         )
         await run_test(
             session,
-            "D3 get_link 0 (common)",
+            "D4 visualize_related_verses same seed",
+            "visualize_related_verses",
+            {"reference": "John.3.16", "pattern": "RANDOM", "seed": "12345", "maxNodes": 10},
+            check=check_mermaid_repeat,
+        )
+        await run_test(
+            session,
+            "D5 visualize_related_verses single verse",
+            "visualize_related_verses",
+            {"reference": "John.3.16", "depth": 0},
+            check=check_mermaid_single,
+        )
+        await run_test(
+            session,
+            "D6 visualize_connected_verses John 3:16 -> Romans 5:8",
+            "visualize_connected_verses",
+            {"from_verse": "John 3:16", "to_verse": "Romans 5:8"},
+            check=check_connected_mermaid,
+        )
+        await run_test(
+            session,
+            "D7 visualize_connected_verses same verse",
+            "visualize_connected_verses",
+            {"from_verse": "John.3.16", "to_verse": "John.3.16"},
+            check=check_connected_mermaid_single,
+        )
+        await run_test(
+            session,
+            "D8 visualize_connected_verses no path",
+            "visualize_connected_verses",
+            {"from_verse": "John.3.16", "to_verse": "Rom.5.8", "maxDepth": 0},
+            check=check_connected_mermaid_missing,
+        )
+        await run_test(
+            session,
+            "D9 connect_verses John 3:16 -> Romans 5:8",
+            "connect_verses",
+            {"from_verse": "John 3:16", "to_verse": "Romans 5:8"},
+            check=check_connect,
+        )
+        await run_test(
+            session,
+            "D10 connect_verses same verse",
+            "connect_verses",
+            {"from_verse": "John.3.16", "to_verse": "John.3.16"},
+            check=check_connect_same,
+        )
+        await run_test(
+            session,
+            "D11 connect_verses no path in zero hops",
+            "connect_verses",
+            {"from_verse": "John.3.16", "to_verse": "Rom.5.8", "maxDepth": 0},
+            check=check_connect_missing,
+        )
+        await run_test(
+            session,
+            "D12 get_link 0 (common)",
             "get_link",
             {"id": 0},
             check=check_link_common,
         )
         await run_test(
             session,
-            "D4 get_link 0 (full)",
+            "D13 get_link 0 (full)",
             "get_link",
             {"id": 0, "include_all_fields": True},
             check=check_link_full,
@@ -937,19 +1167,19 @@ async def main():
         link_id = pick_link_id()
         await run_test(
             session,
-            "D5 get_link from traversal",
+            "D14 get_link from traversal",
             "get_link",
             {"id": link_id if link_id is not None else 0},
         )
         await run_test(
             session,
-            "D6 get_cross_reference_stats (common)",
+            "D15 get_cross_reference_stats (common)",
             "get_cross_reference_stats",
             check=check_stats_common,
         )
         await run_test(
             session,
-            "D7 get_cross_reference_stats (full)",
+            "D16 get_cross_reference_stats (full)",
             "get_cross_reference_stats",
             {"include_all_fields": True},
             check=check_stats_full,
@@ -989,15 +1219,15 @@ async def main():
         )
         await run_test_expect_error(
             session,
-            "E5 traverse chapter reference",
-            "traverse_cross_references",
+            "E5 find_related_verses chapter reference",
+            "find_related_verses",
             {"reference": "Psalm 23"},
             "not a verse",
         )
         await run_test_expect_error(
             session,
-            "E6 traverse range reference",
-            "traverse_cross_references",
+            "E6 find_related_verses range reference",
+            "find_related_verses",
             {"reference": "John 3:16-18"},
             "unreadable_reference",
         )
@@ -1006,6 +1236,34 @@ async def main():
             "E7 get_book unknown book",
             "get_book",
             {"book": "NoSuchBook"},
+            "unknown_book",
+        )
+        await run_test_expect_error(
+            session,
+            "E8 connect_verses chapter reference",
+            "connect_verses",
+            {"from_verse": "Psalm 23", "to_verse": "John.3.16"},
+            "not a verse",
+        )
+        await run_test_expect_error(
+            session,
+            "E9 visualize_related_verses chapter reference",
+            "visualize_related_verses",
+            {"reference": "Psalm 23"},
+            "not a verse",
+        )
+        await run_test_expect_error(
+            session,
+            "E10 visualize_connected_verses chapter reference",
+            "visualize_connected_verses",
+            {"from_verse": "Psalm 23", "to_verse": "John.3.16"},
+            "not a verse",
+        )
+        await run_test_expect_error(
+            session,
+            "E11 connect_verses unknown verse",
+            "connect_verses",
+            {"from_verse": "John.3.16", "to_verse": "NoSuchBook 1:1"},
             "unknown_book",
         )
 

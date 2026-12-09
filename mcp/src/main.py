@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from toon_mcp import json_to_toon
 
 from .client import BibleCRClient
+from .mermaid import path_to_mermaid, to_mermaid
 
 # Context variable to store the current user's token
 _current_user_token: ContextVar[Optional[str]] = ContextVar(
@@ -114,7 +115,19 @@ class GetLinkParam(BaseModel):
     id: int
 
 
-class TraverseParam(BaseModel):
+class ConnectVersesParam(BaseModel):
+    """Contract model for a shortest-path search between two verses."""
+
+    from_verse: str
+    to_verse: str
+    direction: str = "both"
+    minVotes: str = "4"
+    maxDepth: int = 6
+    translation: str = "kjv"
+    includeText: bool = True
+
+
+class FindRelatedVersesParam(BaseModel):
     """Contract model for a cross-reference traversal."""
 
     reference: str
@@ -349,9 +362,9 @@ async def resolve_reference(
 
 
 @mcp.tool(
-    tags={"basic", "biblecr"}, annotations=ToolAnnotations(title="Traverse Cross References", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"basic", "biblecr"}, annotations=ToolAnnotations(title="Find Related Verses", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-async def traverse_cross_references(
+async def find_related_verses(
     reference: str,
     direction: str = "outgoing",
     depth: int = 1,
@@ -363,9 +376,10 @@ async def traverse_cross_references(
     includeText: bool = True,
     ctx: Context = None,
 ) -> dict[str, Any]:
-    """Traverse the cross-reference graph from one verse.
+    """Find the verses related to one verse through cross-references.
 
-    The root and every returned verse carry a `webUrl` that opens it in the site.
+    The starting verse and every returned verse carry a `webUrl` that opens it
+    in the site.
 
     Args:
         reference: OSIS verse ID (John.3.16) or a human reference (John 3:16).
@@ -378,7 +392,7 @@ async def traverse_cross_references(
         translation: Translation ID: bsb, kjv, blivre, luther1912, riveduta1927, or vbl. Defaults to kjv.
         includeText: Whether to include verse text. Defaults to True.
     """
-    params = TraverseParam(
+    params = FindRelatedVersesParam(
         reference=reference,
         direction=direction,
         depth=depth,
@@ -390,7 +404,7 @@ async def traverse_cross_references(
         includeText=includeText,
     )
     osis = await get_client().resolve_verse(params.reference, get_user_token())
-    return await get_client().traverse_cross_references(
+    return await get_client().find_related_verses(
         osis,
         get_user_token(),
         direction=params.direction,
@@ -402,6 +416,196 @@ async def traverse_cross_references(
         translation=params.translation,
         include_text=params.includeText,
     )
+
+
+@mcp.tool(
+    tags={"advanced", "biblecr"}, annotations=ToolAnnotations(title="Visualize Related Verses", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+)
+async def visualize_related_verses(
+    reference: str,
+    direction: str = "outgoing",
+    depth: int = 1,
+    minVotes: str = "4",
+    pattern: str = "VOTE_GREEDY",
+    seed: str = "",
+    maxNodes: int = 20,
+    translation: str = "kjv",
+    includeText: bool = True,
+    ctx: Context = None,
+) -> dict[str, Any]:
+    """Render the verses related to one verse as a Mermaid diagram.
+
+    Takes the same arguments as `find_related_verses` and returns Mermaid
+    source (a `flowchart LR`) plus node and edge counts. Vertices are labelled
+    with their reference and link to their page, and edges are labelled with
+    their vote count. RANDOM traversals are reproducible: pass back the
+    `randomSeed` that `find_related_verses` or this tool's `stats` returned.
+
+    Args:
+        reference: OSIS verse ID (John.3.16) or a human reference (John 3:16).
+        direction: outgoing, incoming, or both. Defaults to outgoing.
+        depth: Number of link hops, 0 to 2. Defaults to 1.
+        minVotes: Minimum votes as an integer, or all. Defaults to 4.
+        pattern: VOTE_GREEDY or RANDOM. Defaults to VOTE_GREEDY.
+        seed: Integer or string seed, used only by RANDOM.
+        maxNodes: Maximum returned verses at depth 1 and later, 1 to 10000. Defaults to 20.
+        translation: Translation ID used for the node tooltips. Defaults to kjv.
+        includeText: Whether node tooltips carry the verse text. Defaults to True.
+    """
+    params = FindRelatedVersesParam(
+        reference=reference,
+        direction=direction,
+        depth=depth,
+        minVotes=minVotes,
+        pattern=pattern,
+        seed=seed,
+        maxNodes=maxNodes,
+        translation=translation,
+        includeText=includeText,
+    )
+    osis = await get_client().resolve_verse(params.reference, get_user_token())
+    data = await get_client().find_related_verses(
+        osis,
+        get_user_token(),
+        direction=params.direction,
+        depth=params.depth,
+        min_votes=params.minVotes,
+        pattern=params.pattern,
+        seed=params.seed,
+        max_nodes=params.maxNodes,
+        translation=params.translation,
+        include_text=params.includeText,
+    )
+    diagram = to_mermaid(data)
+    return {
+        "mermaid": diagram["mermaid"],
+        "stats": {
+            "nodes": diagram["nodes"],
+            "edges": diagram["edges"],
+            "truncated": data.get("truncated"),
+            "truncatedAtDepth": data.get("truncatedAtDepth"),
+            "randomSeed": data.get("randomSeed"),
+        },
+    }
+
+
+@mcp.tool(
+    tags={"advanced", "biblecr"}, annotations=ToolAnnotations(title="Connect Verses", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+)
+async def connect_verses(
+    from_verse: str,
+    to_verse: str,
+    direction: str = "both",
+    minVotes: str = "4",
+    maxDepth: int = 6,
+    translation: str = "kjv",
+    includeText: bool = True,
+    include_all_fields: bool = False,
+    ctx: Context = None,
+) -> dict[str, Any]:
+    """Find the shortest chain of cross-references between two verses.
+
+    The verses come back in order (`verses`) with the link used at each step
+    (`links`); `hops` is the number of links. When the pair has no path within
+    `maxDepth`, `found` is false and `message` says so. Every verse carries a
+    `webUrl`.
+
+    Args:
+        from_verse: OSIS verse ID (John.3.16) or a human reference (John 3:16).
+        to_verse: OSIS verse ID (Rom.5.8) or a human reference (Romans 5:8).
+        direction: both (a link is an edge either way) or outgoing (follow each link forward). Defaults to both.
+        minVotes: Minimum votes as an integer, or all. Defaults to 4.
+        maxDepth: Maximum links between the two verses, 0 to 12. Defaults to 6.
+        translation: Translation ID: bsb, kjv, blivre, luther1912, riveduta1927, or vbl. Defaults to kjv.
+        includeText: Whether to include verse text. Defaults to True.
+        include_all_fields: Default False (common fields only). Set True for all fields.
+    """
+    params = ConnectVersesParam(
+        from_verse=from_verse,
+        to_verse=to_verse,
+        direction=direction,
+        minVotes=minVotes,
+        maxDepth=maxDepth,
+        translation=translation,
+        includeText=includeText,
+    )
+    from_osis = await get_client().resolve_verse(params.from_verse, get_user_token())
+    to_osis = await get_client().resolve_verse(params.to_verse, get_user_token())
+    return await get_client().connect_verses(
+        from_osis,
+        to_osis,
+        get_user_token(),
+        direction=params.direction,
+        min_votes=params.minVotes,
+        max_depth=params.maxDepth,
+        translation=params.translation,
+        include_text=params.includeText,
+        include_all_fields=include_all_fields,
+    )
+
+
+@mcp.tool(
+    tags={"advanced", "biblecr"}, annotations=ToolAnnotations(title="Visualize Connected Verses", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+)
+async def visualize_connected_verses(
+    from_verse: str,
+    to_verse: str,
+    direction: str = "both",
+    minVotes: str = "4",
+    maxDepth: int = 6,
+    translation: str = "kjv",
+    includeText: bool = True,
+    ctx: Context = None,
+) -> dict[str, Any]:
+    """Render the shortest chain between two verses as a Mermaid diagram.
+
+    Takes the same arguments as `connect_verses` and returns Mermaid source (a
+    `flowchart LR`) with both ends styled, every node linked to its page, and
+    one arrow per hop labelled with the link's votes. When no path exists
+    within `maxDepth`, `found` is false and `mermaid` is null.
+
+    Args:
+        from_verse: OSIS verse ID (John.3.16) or a human reference (John 3:16).
+        to_verse: OSIS verse ID (Rom.5.8) or a human reference (Romans 5:8).
+        direction: both (a link is an edge either way) or outgoing (follow each link forward). Defaults to both.
+        minVotes: Minimum votes as an integer, or all. Defaults to 4.
+        maxDepth: Maximum links between the two verses, 0 to 12. Defaults to 6.
+        translation: Translation ID used for the node tooltips. Defaults to kjv.
+        includeText: Whether node tooltips carry the verse text. Defaults to True.
+    """
+    params = ConnectVersesParam(
+        from_verse=from_verse,
+        to_verse=to_verse,
+        direction=direction,
+        minVotes=minVotes,
+        maxDepth=maxDepth,
+        translation=translation,
+        includeText=includeText,
+    )
+    from_osis = await get_client().resolve_verse(params.from_verse, get_user_token())
+    to_osis = await get_client().resolve_verse(params.to_verse, get_user_token())
+    data = await get_client().connect_verses(
+        from_osis,
+        to_osis,
+        get_user_token(),
+        direction=params.direction,
+        min_votes=params.minVotes,
+        max_depth=params.maxDepth,
+        translation=params.translation,
+        include_text=params.includeText,
+        include_all_fields=True,
+    )
+    diagram = path_to_mermaid(data)
+    return {
+        "found": data.get("found") is True,
+        "mermaid": diagram["mermaid"],
+        "message": data.get("message"),
+        "stats": {
+            "nodes": diagram["nodes"],
+            "edges": diagram["edges"],
+            "hops": data.get("hops"),
+        },
+    }
 
 
 @mcp.tool(

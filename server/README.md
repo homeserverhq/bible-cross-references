@@ -121,6 +121,7 @@ machine-readable API contract is [`openapi.yaml`](openapi.yaml).
 | `GET /healthz`                                | Process, dataset and feature health              |
 | `GET /api/v1/meta`                            | Dataset metadata, defaults, limits, translations |
 | `GET /api/v1/cross-references/{osis}`         | Traverse the cross-reference graph               |
+| `GET /api/v1/cross-references/path`           | Shortest chain of links between two verses       |
 | `GET /api/v1/verses/{osis}`                   | One verse, text and link counts                  |
 | `GET /api/v1/links/{id}`                      | One cross-reference link                         |
 | `GET /api/v1/reference/resolve?q=John+3%3A16` | Resolve a human reference to OSIS                |
@@ -163,6 +164,31 @@ the middle of level 1.
 Every response includes `root`, `levels`, `links`, `truncated`, `truncatedAtDepth`, `randomSeed`
 and `stats`. `links` always carries the original `targetStart`/`targetEnd`, so a range can be
 reconstructed even when `maxNodes` stopped partway through it.
+
+### Shortest path
+
+```http
+GET /api/v1/cross-references/path?from=John.3.16&to=Rom.5.8&direction=both&maxDepth=6
+```
+
+| Parameter     | Values                  | Default |
+| ------------- | ----------------------- | ------- |
+| `from`, `to`  | OSIS verse IDs          | —       |
+| `direction`   | `both`, `outgoing`      | `both`  |
+| `minVotes`    | integer or `all`        | `4`     |
+| `maxDepth`    | `0..12` (hard ceiling)  | `6`     |
+| `translation` | the six translation IDs | `kjv`   |
+| `includeText` | `true`, `false`         | `true`  |
+
+`direction=both` treats a cross-reference as an edge either way; `outgoing` requires every hop to
+follow a link from source to target. A link to a range is one hop to any verse in it. Among paths
+of the same length, the search prefers the highest-voted link at each discovery.
+
+The response carries `found`, `hops`, `verses`, `links` and `stats`. `hops` is the number of links,
+so there is one more verse than hop; the same verse twice gives `hops: 0`. A pair with no path
+within `maxDepth` is not an error: the response is `200` with `found: false`, empty `verses` and
+`links`, and a `message` naming the cap. Many pairs are simply unconnected at the default vote
+threshold.
 
 ## Rate limiting
 

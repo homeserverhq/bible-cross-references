@@ -490,8 +490,11 @@ the LAN. Full details are in [`server/README.md`](server/README.md).
 ### MCP server (AI access)
 
 The read-only API also has a multi-tenant MCP proxy for AI assistants. It lives in
-[`mcp/`](mcp/README.md): it forwards each caller's Bearer token to the API and exposes all 12
-read-only API routes as MCP tools over Streamable HTTP at `/mcp`.
+[`mcp/`](mcp/README.md): it forwards each caller's Bearer token to the API and exposes all 13
+read-only API routes as MCP tools over Streamable HTTP at `/mcp`. Beyond the routes it adds
+`connect_verses`, which finds the shortest chain of cross-references between two verses, and
+`visualize_related_verses` / `visualize_connected_verses`, which return Mermaid diagrams of those
+results.
 
 ```sh
 cd mcp

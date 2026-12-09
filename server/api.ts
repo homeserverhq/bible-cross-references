@@ -5,11 +5,12 @@ import { parseReference, type ReferenceParseError } from '../src/core/bible/refe
 import { CANONICAL_VERSIFICATION } from '../src/core/bible/versification.ts';
 import { toOsisId } from '../src/core/bible/verse-ref.ts';
 import { TRANSLATION_IDS, type TranslationId } from '../src/core/datasets/ids.ts';
+import { findShortestPath } from '../src/cross-references/path.ts';
 import { traverse } from '../src/cross-references/traverse.ts';
 import { enBooks } from '../src/i18n/books/en.ts';
 import type { ApiKey } from './auth.ts';
 import { authenticate, keyFromHeaders } from './auth.ts';
-import type { ServerConfig } from './config.ts';
+import { MAX_PATH_DEPTH, type ServerConfig } from './config.ts';
 import type { ApiDatasets } from './datasets.ts';
 import type { ApiError } from './errors.ts';
 import {
@@ -27,6 +28,7 @@ import {
   parseDirection,
   parseInteger,
   parseMinVotes,
+  parsePathDirection,
   parsePattern,
   parseSeed,
   parseTranslation,
@@ -184,6 +186,7 @@ function handleMeta(context: ApiContext, res: ServerResponse): void {
     endpoints: [
       'GET /healthz',
       'GET /api/v1/meta',
+      'GET /api/v1/cross-references/path?from={osis}&to={osis}',
       'GET /api/v1/cross-references/{osis}',
       'GET /api/v1/verses/{osis}',
       'GET /api/v1/links/{id}',
@@ -290,6 +293,77 @@ function handleCrossReferences(
     stats: {
       returnedVerses: result.verses.length,
       returnedLinks: result.links.length,
+      elapsedMs: Date.now() - started,
+    },
+  });
+}
+
+/**
+ * The shortest chain of cross-references between two verses. `path` is matched before the
+ * generic `{osis}` route, so `/cross-references/path` cannot be read as a verse ID.
+ */
+function handleCrossReferencePath(context: ApiContext, url: URL, res: ServerResponse): void {
+  const { config, datasets } = context;
+  const from = parseVerseOsis(url.searchParams.get('from'), 'from');
+  const to = parseVerseOsis(url.searchParams.get('to'), 'to');
+  const direction = parsePathDirection(url.searchParams.get('direction'), 'both');
+  const minVotes = parseMinVotes(url.searchParams.get('minVotes'), config.defaultMinVotes);
+  const maxDepth = parseInteger(url.searchParams.get('maxDepth'), 6, 'maxDepth', 0, MAX_PATH_DEPTH);
+  const translationId = parseTranslation(
+    url.searchParams.get('translation'),
+    config.defaultTranslation,
+    datasets.translations,
+  );
+  const includeText = parseBoolean(url.searchParams.get('includeText'), true, 'includeText');
+  const translation = translationOf(datasets, translationId);
+  const started = Date.now();
+
+  const result = findShortestPath(datasets.crossReferences.index, from, to, {
+    direction,
+    minVotes,
+    maxDepth,
+  });
+
+  const fromRef = CANONICAL_VERSIFICATION.refAt(from);
+  const toRef = CANONICAL_VERSIFICATION.refAt(to);
+  const fromReference = formatVerseRef(fromRef, enBooks);
+  const toReference = formatVerseRef(toRef, enBooks);
+  const links = result.steps.length;
+
+  sendJson(res, 200, {
+    apiVersion: 'v1',
+    dataset: datasetJson(datasets.crossReferences.file),
+    query: {
+      from: { osis: toOsisId(fromRef), reference: fromReference, verseIndex: from },
+      to: { osis: toOsisId(toRef), reference: toReference, verseIndex: to },
+    },
+    params: {
+      direction,
+      minVotes: minVotes === -Infinity ? 'all' : minVotes,
+      maxDepth,
+      translation: translationId,
+      includeText,
+    },
+    translation: translationJson(translation.manifest),
+    found: result.found,
+    hops: result.found ? links : null,
+    ...(result.found
+      ? {}
+      : {
+          message:
+            `No path within ${String(maxDepth)} ${maxDepth === 1 ? 'link' : 'links'} ` +
+            `between ${fromReference} and ${toReference}.`,
+        }),
+    verses: result.verses.map((verse) =>
+      verseJson(CANONICAL_VERSIFICATION, verse, translation, includeText),
+    ),
+    links: result.steps.map((step, stepIndex) => ({
+      ...linkJson(CANONICAL_VERSIFICATION, step.link),
+      direction: step.direction,
+      step: stepIndex,
+    })),
+    stats: {
+      visitedVerses: result.visitedVerses,
       elapsedMs: Date.now() - started,
     },
   });
@@ -493,6 +567,16 @@ function handleRequest(
       handleMeta(context, res);
       return;
     case 'cross-references':
+      if (rest[0] === 'path') {
+        if (rest.length !== 1) {
+          throw notFound(
+            'not_found',
+            'Expected /api/v1/cross-references/path?from={osis}&to={osis}.',
+          );
+        }
+        handleCrossReferencePath(context, url, res);
+        return;
+      }
       handleCrossReferences(context, rest, url, res);
       return;
     case 'verses':
