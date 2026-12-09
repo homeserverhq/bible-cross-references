@@ -6,7 +6,7 @@ import { analytics } from './vite/analytics.ts';
 import { firstFrame } from './vite/first-frame.ts';
 import { offline } from './vite/offline.ts';
 import { writeLocaleEntries } from './vite/locale-entries.ts';
-import { DEPLOY_BASE, PAGES, ROOT_DIR, SITE_NAME, SITE_URL } from './vite/site.ts';
+import { DEPLOY_BASE, PAGES, ROOT_DIR, SITE_NAME } from './vite/site.ts';
 import { siteHead } from './vite/site-head.ts';
 
 // Every language that is not the default needs a real HTML file for the bundler to take as an
@@ -23,7 +23,6 @@ export default defineConfig(({ command, isPreview = false }) => ({
   base: process.env['BASE_PATH'] ?? (command === 'build' || isPreview ? DEPLOY_BASE : '/'),
   define: {
     'import.meta.env.SITE_NAME': JSON.stringify(SITE_NAME),
-    'import.meta.env.SITE_URL': JSON.stringify(SITE_URL),
   },
   plugins: [react(), siteHead(), firstFrame(), offline(), analytics()],
   build: {
@@ -48,6 +47,7 @@ export default defineConfig(({ command, isPreview = false }) => ({
     include: [
       'src/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'server/**/*.test.ts',
       'vite/**/*.test.ts',
       'tests/**/*.test.ts',
     ],

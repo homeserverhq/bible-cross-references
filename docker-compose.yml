@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # A missing key file is allowed: the UI still runs, and the API stays disabled.
+      - ./secrets:/run/secrets:ro

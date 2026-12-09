@@ -8,9 +8,11 @@ import {
   pageUrl,
   SITE_NAME,
   SITE_URL,
+  siteOriginFrom,
   socialImageOf,
   translationsOf,
 } from './site.ts';
+import { SITE_ORIGIN_PLACEHOLDER } from '../src/core/site-origin.ts';
 import { DEFAULT_LOCALE_ID, LOCALE_IDS } from '../src/i18n/locale-id.ts';
 import { SITE_PAGE_IDS, SITE_PAGE_PATHS } from '../src/i18n/site-copy.ts';
 
@@ -19,6 +21,13 @@ describe('the site', () => {
     expect(DEPLOY_BASE).toBe('/bible-cross-references/');
     expect(SITE_URL.endsWith(DEPLOY_BASE)).toBe(true);
     expect(SITE_URL.startsWith('https://')).toBe(true);
+  });
+
+  it('uses the published origin unless the server will supply one', () => {
+    expect(siteOriginFrom({})).toBe('https://trekhleb.dev');
+    expect(siteOriginFrom({ SITE_ORIGIN: '' })).toBe('https://trekhleb.dev');
+    expect(siteOriginFrom({ SITE_ORIGIN: 'https://example.org' })).toBe('https://example.org');
+    expect(siteOriginFrom({ SITE_ORIGIN_RUNTIME: '1' })).toBe(SITE_ORIGIN_PLACEHOLDER);
   });
 
   it('names itself and its author', () => {

@@ -316,29 +316,35 @@ npm run dev
 Then open <http://localhost:5173/> for the app, or <http://localhost:5173/debug/> for an internal
 page that shows the datasets behind it.
 
-| Script                  | Purpose                                                         |
-| ----------------------- | --------------------------------------------------------------- |
-| `npm run dev`           | Build the datasets and start the Vite dev server                |
-| `npm run build`         | Build the datasets, type-check, and build the site into `dist/` |
-| `npm run preview`       | Serve the built site locally, at its deployed path (see below)  |
-| `npm run data`          | Verify the raw files, or fetch missing ones, and build datasets |
-| `npm run check`         | The gate: type check, lint, format check, unit tests + coverage |
-| `npm run test`          | Run the unit tests                                              |
-| `npm run test:watch`    | Run the unit tests in watch mode                                |
-| `npm run test:coverage` | Run the unit tests and check the coverage thresholds            |
-| `npm run test:e2e`      | Run the end-to-end tests against the built site                 |
-| `npm run format`        | Format all files with Prettier                                  |
+| Script                   | Purpose                                                            |
+| ------------------------ | ------------------------------------------------------------------ |
+| `npm run dev`            | Build the datasets and start the Vite dev server                   |
+| `npm run build`          | Build the datasets, type-check, and build the site into `dist/`    |
+| `npm run preview`        | Serve the built site locally, at its deployed path (see below)     |
+| `npm run data`           | Verify the raw files, or fetch missing ones, and build datasets    |
+| `npm run data:build:api` | Build only the cross-references and translations the API serves    |
+| `npm run api`            | Build the API datasets and start the server (UI if `dist/` exists) |
+| `npm run api:serve`      | Start the server from already-built datasets                       |
+| `npm run check`          | The gate: type check, lint, format check, unit tests + coverage    |
+| `npm run test`           | Run the unit tests                                                 |
+| `npm run test:watch`     | Run the unit tests in watch mode                                   |
+| `npm run test:coverage`  | Run the unit tests and check the coverage thresholds               |
+| `npm run test:e2e`       | Run the end-to-end tests against the built site                    |
+| `npm run format`         | Format all files with Prettier                                     |
 
 ### Project structure
 
 ```text
 data/                    Upstream data (raw/, committed) and its pins (sources.json)
 scripts/data/            Data pipeline: fetch and build CLIs, one importer per source
+server/                  Static site server and read-only API over the datasets
+mcp/                     Multi-tenant MCP proxy over the read-only API (see mcp/README.md)
 index.html, threads/     Page entries of the app (the same app, one per view)
 debug/                   Page entry of the internal data page
 vite/                    Build plugins: page metadata, first frame, offline cache, analytics
 sw/                      The service worker that caches the site for offline use
 public/                  Icons, the social preview image and README screenshots
+Dockerfile               Self-hosted web UI and API image; docker-compose.yml runs it
 src/core/                Framework-free domain code shared by the app and the pipeline
   bible/                 Books, genres, versification, verse references, passages
   datasets/              Dataset IDs, file formats and their runtime validation
@@ -353,6 +359,10 @@ tests/                   Repository-level tests, and tests/e2e/ the end-to-end s
 ```
 
 Visualizations never import each other; `src/app/views.ts` lists them, and the app connects them.
+
+The self-hosted web UI and the read-only cross-reference API are one Node process under
+[`server/`](server/README.md): it serves the built site at `/` and the API at `/api/v1`. The UI
+needs no API key; the API is enabled by configuring one.
 
 ### Tests
 
@@ -443,6 +453,58 @@ the origin:
 ```sh
 BASE_PATH=/ SITE_ORIGIN=https://example.org npm run build
 ```
+
+### Self-hosting with Docker
+
+The image contains the built site, every dataset it needs, and the API:
+
+```sh
+cp .env.example .env
+docker compose up --build
+```
+
+Open <http://localhost:3000/>. The web UI is public and works without any API keys. To enable the
+API as well, create `secrets/api_keys` with one `name:key` line per key; without it, `/api/v1`
+answers `503` and the rest of the site is unaffected.
+
+`SITE_ORIGIN` is read at container startup, so set it in `.env` to the address readers use:
+
+```dotenv
+SITE_ORIGIN=https://bible.example.org
+```
+
+It is used in canonical URLs, share previews, `sitemap.xml` and `robots.txt`, and does not require
+a rebuild. Changing any runtime variable needs a recreate rather than a plain restart:
+
+```sh
+docker compose up -d --force-recreate
+```
+
+The first build downloads the pinned sources it does not carry (about 130 MB) and builds the whole
+site, including the original-language words. After that the container needs no network. The
+browser's offline cache works as it does on the public site, but needs HTTPS or `localhost`.
+
+There is no bundled TLS terminator: put the container behind your own reverse proxy if it leaves
+the LAN. Full details are in [`server/README.md`](server/README.md).
+
+### MCP server (AI access)
+
+The read-only API also has a multi-tenant MCP proxy for AI assistants. It lives in
+[`mcp/`](mcp/README.md): it forwards each caller's Bearer token to the API and exposes all 12
+read-only API routes as MCP tools over Streamable HTTP at `/mcp`.
+
+```sh
+cd mcp
+docker build -t biblecr-mcp .
+docker run -d --name biblecr-mcp --network dock-ext \
+    -p 6091:6091 \
+    -e BIBLECR_BASE_URL="http://biblecr-api:3000" \
+    -e MCP_SERVER_PORT=6091 \
+    biblecr-mcp
+```
+
+The backend needs at least one API key. The MCP server stores no keys and has no write tools. See
+[`mcp/README.md`](mcp/README.md) for the tool list, client configuration and test harness.
 
 ## License
 

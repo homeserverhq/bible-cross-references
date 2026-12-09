@@ -79,8 +79,8 @@
       "description": "Translators Amalgamated Greek NT (Matthew-John), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAGNT%20Mat-Jhn%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt",
       "fileName": "stepbible-tagnt-mat-jhn.txt",
-      "sha256": "ab8eaaeb68e17a1dcfa34e1e9350358f22f03bc2a97244d848750ad81044bc8e",
-      "retrievedAt": "2026-10-16",
+      "sha256": "d4c0c820fdf9f2b450c9f96ce6103d6875028affd2e44094d753f1329ca1fd85",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -89,8 +89,8 @@
       "description": "Translators Amalgamated Greek NT (Acts-Revelation), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAGNT%20Act-Rev%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt",
       "fileName": "stepbible-tagnt-act-rev.txt",
-      "sha256": "524e32375361e6d3fa2f7ef00b87605fdc4317a762f395651a05fdc31ad031b7",
-      "retrievedAt": "2026-10-16",
+      "sha256": "122040eeeaeba50d6abbf67b39cacaff687211bda69b080e5d53927c830d9968",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -99,8 +99,8 @@
       "description": "Translators Amalgamated Hebrew OT (Genesis-Deuteronomy), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAHOT%20Gen-Deu%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tahot-gen-deu.txt",
-      "sha256": "e9b8546ee48fe0bfc57c3b70f5f40e98d96580e803526d19026224e31753368b",
-      "retrievedAt": "2026-10-16",
+      "sha256": "7763ef367bb0e6e1c1a95fb9b652e1d611b2481827611433e82abbf229216d70",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -109,8 +109,8 @@
       "description": "Translators Amalgamated Hebrew OT (Joshua-Esther), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAHOT%20Jos-Est%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tahot-jos-est.txt",
-      "sha256": "195fee1dc3653bab33701f170734eb894ed647c10cd08cc61749375fe8b73775",
-      "retrievedAt": "2026-10-16",
+      "sha256": "b79add01a8c95673e31ec3ab8ad86183d2312cd96421ddf21f3d1f74377526a7",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -119,8 +119,8 @@
       "description": "Translators Amalgamated Hebrew OT (Job-Song of Songs), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAHOT%20Job-Sng%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tahot-job-sng.txt",
-      "sha256": "bb508af3af07822fca84cc43a0eba79eb70eecf672aabc0245b8d8cecf329d96",
-      "retrievedAt": "2026-10-16",
+      "sha256": "e0416880bb78f46715bb17ce526b623c3051da0ef83f7bf83beaad350e6272e8",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -129,8 +129,8 @@
       "description": "Translators Amalgamated Hebrew OT (Isaiah-Malachi), word-per-line with Strongs",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Translators%20Amalgamated%20OT+NT/TAHOT%20Isa-Mal%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tahot-isa-mal.txt",
-      "sha256": "f3ded203d2a74d6368932c97ae550d1d0754b271af491dc0dedf36fe3ba0bcc5",
-      "retrievedAt": "2026-10-16",
+      "sha256": "d5a609f5a4b9f7757a2615e55877b07f9f6931a8afccef012c0b4bf662caf540",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -139,8 +139,8 @@
       "description": "Translators Brief lexicon of Extended Strongs for Greek (dictionary forms and glosses)",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Lexicons/TBESG%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Greek%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tbesg.txt",
-      "sha256": "312f723d7b8ef263bbdfb0451c9b8057125804dfff390b6f8544cff2a84b57f4",
-      "retrievedAt": "2026-10-16",
+      "sha256": "734a5b64a1152f67604bf09d32f15c0ba537151961752fcf168087b41b4d93ea",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     },
@@ -149,8 +149,8 @@
       "description": "Translators Brief lexicon of Extended Strongs for Hebrew (dictionary forms and glosses)",
       "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Lexicons/TBESH%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Hebrew%20-%20STEPBible.org%20CC%20BY.txt",
       "fileName": "stepbible-tbesh.txt",
-      "sha256": "464dccadd95fd8620dd05fa0d7a4caba58ec3c4d5db3ebf38e43d046ca25b591",
-      "retrievedAt": "2026-10-16",
+      "sha256": "848eef2ac16753a43694897dbb9e8f266725e7cc9da4809f367ee5b990f05dbb",
+      "retrievedAt": "2026-12-09",
       "license": "CC BY 4.0",
       "homepage": "https://github.com/STEPBible/STEPBible-Data"
     }

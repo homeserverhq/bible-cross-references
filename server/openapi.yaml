@@ -1,0 +1,594 @@
+openapi: 3.1.0
+info:
+  title: Bible Cross-Reference API
+  version: 1.0.0
+  description: |
+    Read-only access to the OpenBible.info cross-reference graph and the project's bundled
+    translations. OSIS IDs (`John.3.16`) are the canonical wire format.
+
+    The API is enabled when at least one API key is configured. Without keys it answers
+    `503 api_disabled`; the web UI at `/` still works.
+servers:
+  - url: http://localhost:3000
+security:
+  - apiKey: []
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: The server is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, verses, links, web, api]
+                properties:
+                  status: { type: string, const: ok }
+                  verses: { type: integer }
+                  links: { type: integer }
+                  web: { type: string, enum: [enabled, disabled] }
+                  api: { type: string, enum: [enabled, disabled] }
+  /api/v1/meta:
+    get:
+      summary: Dataset metadata, defaults and limits
+      responses:
+        '200':
+          description: Metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/cross-references/{osis}:
+    get:
+      summary: Traverse the cross-reference graph from one verse
+      parameters:
+        - $ref: '#/components/parameters/Osis'
+        - name: direction
+          in: query
+          schema: { $ref: '#/components/schemas/Direction' }
+        - name: depth
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2
+            default: 1
+        - name: minVotes
+          in: query
+          description: Integer threshold, or `all` for every link including downvoted ones.
+          schema:
+            oneOf:
+              - type: integer
+              - type: string
+                const: all
+            default: 4
+        - name: pattern
+          in: query
+          schema: { $ref: '#/components/schemas/Pattern' }
+        - name: seed
+          in: query
+          description: Integer or string, used only by RANDOM. Returned as `randomSeed`.
+          schema: { type: string }
+        - name: maxNodes
+          in: query
+          description: Returned verses at depth >= 1. Traversal stops as soon as it is reached.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 100
+        - name: translation
+          in: query
+          schema: { $ref: '#/components/schemas/TranslationId' }
+        - name: includeText
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Traversal result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossReferenceResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/verses/{osis}:
+    get:
+      summary: One verse, its text and link counts
+      parameters:
+        - $ref: '#/components/parameters/Osis'
+        - name: translation
+          in: query
+          schema: { $ref: '#/components/schemas/TranslationId' }
+        - name: includeText
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Verse.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, translation, verse]
+                properties:
+                  apiVersion: { type: string }
+                  translation: { $ref: '#/components/schemas/Translation' }
+                  verse: { $ref: '#/components/schemas/Verse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/links/{id}:
+    get:
+      summary: One cross-reference link
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, link]
+                properties:
+                  apiVersion: { type: string }
+                  link: { $ref: '#/components/schemas/Link' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/reference/resolve:
+    get:
+      summary: Resolve a human reference such as `John 3:16`
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: A verse or chapter reference.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReferenceResolution' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/search:
+    get:
+      summary: Full-text search in one translation
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+        - name: translation
+          in: query
+          schema: { $ref: '#/components/schemas/TranslationId' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: includeText
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Matching verses in canonical order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, query, translation, totalCount, returned, verses]
+                properties:
+                  apiVersion: { type: string }
+                  query: { type: string }
+                  translation: { $ref: '#/components/schemas/Translation' }
+                  totalCount: { type: integer }
+                  returned: { type: integer }
+                  verses:
+                    type: array
+                    items: { $ref: '#/components/schemas/Verse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/books:
+    get:
+      summary: List the 66 books
+      responses:
+        '200':
+          description: Books.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, books]
+                properties:
+                  apiVersion: { type: string }
+                  books:
+                    type: array
+                    items: { $ref: '#/components/schemas/Book' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/books/{book}:
+    get:
+      summary: A book and its chapters
+      parameters:
+        - $ref: '#/components/parameters/Book'
+      responses:
+        '200':
+          description: Book.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, book]
+                properties:
+                  apiVersion: { type: string }
+                  book: { $ref: '#/components/schemas/BookDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/books/{book}/chapters:
+    get:
+      summary: A book's chapters
+      parameters:
+        - $ref: '#/components/parameters/Book'
+      responses:
+        '200':
+          description: Chapters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, book, chapters]
+                properties:
+                  apiVersion: { type: string }
+                  book: { type: string }
+                  chapters:
+                    type: array
+                    items: { $ref: '#/components/schemas/Chapter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/books/{book}/chapters/{chapter}:
+    get:
+      summary: One chapter and its verses
+      parameters:
+        - $ref: '#/components/parameters/Book'
+        - name: chapter
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Chapter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, chapter]
+                properties:
+                  apiVersion: { type: string }
+                  chapter: { $ref: '#/components/schemas/ChapterDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/stats:
+    get:
+      summary: Precomputed cross-reference statistics
+      responses:
+        '200':
+          description: Statistics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, dataset, stats]
+                properties:
+                  apiVersion: { type: string }
+                  dataset: { $ref: '#/components/schemas/Dataset' }
+                  stats:
+                    type: object
+                    additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Osis:
+      name: osis
+      in: path
+      required: true
+      description: An OSIS verse ID, e.g. `John.3.16`.
+      schema: { type: string, example: John.3.16 }
+    Book:
+      name: book
+      in: path
+      required: true
+      description: An OSIS book ID, e.g. `John` or `1Cor`.
+      schema: { type: string, example: John }
+  responses:
+    BadRequest:
+      description: Invalid parameter or reference.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid API key.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Verse, link, book or chapter not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Rate limit exceeded.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Direction:
+      type: string
+      enum: [outgoing, incoming, both]
+      default: outgoing
+    Pattern:
+      type: string
+      enum: [VOTE_GREEDY, RANDOM]
+      default: VOTE_GREEDY
+    TranslationId:
+      type: string
+      enum: [bsb, kjv, blivre, luther1912, riveduta1927, vbl]
+      default: kjv
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            param: { type: string }
+    Translation:
+      type: object
+      required:
+        [id, name, abbreviation, language, direction, versification, license, attribution, homepage]
+      properties:
+        id: { $ref: '#/components/schemas/TranslationId' }
+        name: { type: string }
+        abbreviation: { type: string }
+        language: { type: string }
+        direction: { type: string, enum: [ltr, rtl] }
+        versification: { type: string }
+        license: { type: object, additionalProperties: true }
+        attribution: { type: string }
+        homepage: { type: string }
+    Dataset:
+      type: object
+      required:
+        [
+          source,
+          format,
+          schemaVersion,
+          versification,
+          sourceRowCount,
+          linkCount,
+          provenance,
+          notices,
+        ]
+      properties:
+        source: { type: string }
+        format: { type: string }
+        schemaVersion: { type: integer }
+        versification: { type: string }
+        sourceRowCount: { type: integer }
+        linkCount: { type: integer }
+        license: { type: [object, 'null'], additionalProperties: true }
+        attribution: { type: [string, 'null'] }
+        provenance: { type: object, additionalProperties: true }
+        notices: { type: array, items: { type: object, additionalProperties: true } }
+    Verse:
+      type: object
+      required: [osis, reference, verseIndex, book, chapter, verse, testament, genre]
+      properties:
+        osis: { type: string }
+        reference: { type: string }
+        verseIndex: { type: integer }
+        book: { type: string }
+        chapter: { type: integer }
+        verse: { type: integer }
+        testament: { type: string, enum: [OT, NT] }
+        genre: { type: string }
+        text: { type: string }
+        omitted: { type: boolean }
+        depth: { type: integer }
+        direction: { $ref: '#/components/schemas/Direction' }
+        viaLinkIds:
+          type: array
+          items: { type: integer }
+        outgoingCount: { type: integer }
+        incomingCount: { type: integer }
+    Link:
+      type: object
+      required: [id, from, fromReference, targetStart, targetEnd, target, targetReference, votes]
+      properties:
+        id: { type: integer }
+        from: { type: string }
+        fromReference: { type: string }
+        targetStart: { type: string }
+        targetEnd: { type: string }
+        target: { type: string }
+        targetReference: { type: string }
+        votes: { type: integer }
+        direction: { $ref: '#/components/schemas/Direction' }
+        discoveredAtDepth: { type: integer }
+    CrossReferenceResponse:
+      type: object
+      required:
+        [
+          apiVersion,
+          dataset,
+          query,
+          params,
+          translation,
+          root,
+          levels,
+          links,
+          truncated,
+          truncatedAtDepth,
+          randomSeed,
+          stats,
+        ]
+      properties:
+        apiVersion: { type: string }
+        dataset: { $ref: '#/components/schemas/Dataset' }
+        query:
+          type: object
+          required: [osis, reference, verseIndex]
+          properties:
+            osis: { type: string }
+            reference: { type: string }
+            verseIndex: { type: integer }
+        params:
+          type: object
+          additionalProperties: true
+        translation: { $ref: '#/components/schemas/Translation' }
+        root: { $ref: '#/components/schemas/Verse' }
+        levels:
+          type: array
+          items:
+            type: object
+            required: [depth, verses]
+            properties:
+              depth: { type: integer }
+              verses:
+                type: array
+                items: { $ref: '#/components/schemas/Verse' }
+        links:
+          type: array
+          items: { $ref: '#/components/schemas/Link' }
+        truncated: { type: boolean }
+        truncatedAtDepth: { type: [integer, 'null'] }
+        randomSeed: { type: [integer, 'null'] }
+        stats:
+          type: object
+          required: [returnedVerses, returnedLinks, elapsedMs]
+          properties:
+            returnedVerses: { type: integer }
+            returnedLinks: { type: integer }
+            elapsedMs: { type: integer }
+    Meta:
+      type: object
+      required: [apiVersion, dataset, defaults, limits, translations, endpoints]
+      properties:
+        apiVersion: { type: string }
+        dataset: { $ref: '#/components/schemas/Dataset' }
+        defaults:
+          type: object
+          additionalProperties: true
+        limits:
+          type: object
+          additionalProperties: true
+        translations:
+          type: array
+          items: { $ref: '#/components/schemas/Translation' }
+        endpoints:
+          type: array
+          items: { type: string }
+    ReferenceResolution:
+      type: object
+      required: [apiVersion, query, result]
+      properties:
+        apiVersion: { type: string }
+        query: { type: string }
+        result:
+          oneOf:
+            - type: object
+              required: [kind, osis, reference, verseIndex]
+              properties:
+                kind: { type: string, const: verse }
+                osis: { type: string }
+                reference: { type: string }
+                verseIndex: { type: integer }
+            - type: object
+              required: [kind, osis, reference, verseCount, chapterRange]
+              properties:
+                kind: { type: string, const: chapter }
+                osis: { type: string }
+                reference: { type: string }
+                verseCount: { type: integer }
+                chapterRange:
+                  type: object
+                  required: [start, end]
+                  properties:
+                    start: { type: string }
+                    end: { type: string }
+    BookBase:
+      type: object
+      required: [id, name, testament, genre, ordinal, first, last, verseCount]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        testament: { type: string, enum: [OT, NT] }
+        genre: { type: string }
+        ordinal: { type: integer }
+        first: { type: string }
+        last: { type: string }
+        verseCount: { type: integer }
+    Book:
+      allOf:
+        - $ref: '#/components/schemas/BookBase'
+        - type: object
+          required: [chapters]
+          properties:
+            chapters: { type: integer }
+    BookDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookBase'
+        - type: object
+          required: [chapters]
+          properties:
+            chapters:
+              type: array
+              items: { $ref: '#/components/schemas/Chapter' }
+    Chapter:
+      type: object
+      required: [book, chapter, osis, verseCount, range]
+      properties:
+        book: { type: string }
+        chapter: { type: integer }
+        osis: { type: string }
+        verseCount: { type: integer }
+        range:
+          type: object
+          required: [start, end]
+          properties:
+            start: { type: string }
+            end: { type: string }
+    ChapterDetail:
+      allOf:
+        - $ref: '#/components/schemas/Chapter'
+        - type: object
+          required: [verses]
+          properties:
+            verses:
+              type: array
+              items:
+                type: object
+                required: [osis, verse]
+                properties:
+                  osis: { type: string }
+                  verse: { type: integer }

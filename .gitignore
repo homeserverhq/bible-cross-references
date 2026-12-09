@@ -36,6 +36,10 @@ npm-debug.log*
 *.local
 .env
 .env.*
+!.env.example
+
+# Self-hosted API keys
+secrets/
 
 # Editors and OS
 .vscode/*

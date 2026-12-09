@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.git
+.github
+mcp
+public/data
+test-results
+playwright-report
+.vitest
+*.log
+.env
+.env.*
+secrets

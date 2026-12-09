@@ -74,7 +74,7 @@
     }
   },
   "data/words/stepbible.json": {
-    "sha256": "f372b62acc700a5a62c621888500dcf1d7f7e244f17f9bee43cb3199c56d2e43",
+    "sha256": "907aaf3e159c934f5b5a980c9e4479c41a817e7bdbaf942c1b4e76d1e150808e",
     "bytes": 1585580,
     "shape": {
       "maxVerses": 100,

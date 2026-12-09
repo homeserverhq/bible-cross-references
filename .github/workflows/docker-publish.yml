@@ -1,0 +1,75 @@
+# Publishes one GHCR image per Dockerfile on every `v*` tag: the combined site and API image built
+# from the repository root, and the MCP proxy image built from `mcp/`.
+name: Build and Publish Docker Images
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-image:
+    name: build-image (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      # A failure in one image must not cancel the other: the two images fail for unrelated
+      # reasons, and a broken MCP image should not hide a good app image.
+      fail-fast: false
+      matrix:
+        include:
+          # The site and the read-only API: one Node image built from the repository root.
+          - name: app
+            context: .
+            file: ./Dockerfile
+          # The MCP proxy: a Python image with its own build context, so the heavy site build and
+          # the Python sources never enter each other's image.
+          - name: mcp
+            context: ./mcp
+            file: ./mcp/Dockerfile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          # The matrix name is also the image suffix: `<repo>-app` and `<repo>-mcp`.
+          images: 'ghcr.io/${{ github.repository }}-${{ matrix.name }}'
+          tags: |
+            type=ref,event=tag,priority=900
+            type=match,pattern=^v(\d+\.\d+\.\d+\.\d+\.\d+),group=1,prefix=v,priority=850
+            type=match,pattern=^v(\d+\.\d+\.\d+\.\d+),group=1,prefix=v,priority=840
+            type=match,pattern=^v(\d+\.\d+\.\d+),group=1,prefix=v,priority=830
+            type=match,pattern=^v(\d+\.\d+),group=1,prefix=v,priority=820
+            type=match,pattern=^v(\d+),group=1,prefix=v,priority=810
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

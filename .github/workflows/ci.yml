@@ -193,7 +193,12 @@ jobs:
   # comes from the owner's user site; builds already use the /bible-cross-references/ base path.
   deploy:
     name: Deploy to GitHub Pages
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # A fork publishes nothing: the target is the upstream owner's Pages site, and the job needs
+    # `pages: write` and an OIDC token that only the upstream repository has. Everything else in
+    # this file is lint, build and browser testing that reads nothing outside the repository.
+    if: >-
+      github.event.repository.fork != true && github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
     needs: [check, build, e2e, offline]
     runs-on: ubuntu-latest
     permissions:

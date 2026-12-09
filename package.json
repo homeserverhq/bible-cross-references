@@ -30,6 +30,9 @@
     "data": "npm run data:fetch && npm run data:build",
     "data:fetch": "node scripts/data/fetch.ts",
     "data:build": "node scripts/data/build.ts",
+    "data:build:api": "node scripts/data/build-api.ts",
+    "api": "npm run data:build:api && node server/main.ts",
+    "api:serve": "node server/main.ts",
     "locale:new": "node scripts/locale/new.ts"
   },
   "dependencies": {

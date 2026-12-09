@@ -293,7 +293,9 @@ export function Explorer({ core }: { readonly core: VizCore }) {
                   // translation of them.
                   null,
                 ),
-                import.meta.env.SITE_URL,
+                // Where the reader actually reached the site, not an origin baked at build
+                // time: the same image may be served from a LAN address or a public domain.
+                new URL(import.meta.env.BASE_URL, window.location.href).href,
               ).href
             }
             passageLinks={(target) =>

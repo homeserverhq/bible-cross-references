@@ -1,0 +1,7 @@
+QuickReference.md
+__pycache__/
+src/__init*
+*.pyc
+.venv/
+*.egg-info/
+build/

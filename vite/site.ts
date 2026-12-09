@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import type { HtmlTagDescriptor } from 'vite';
 import { DEFAULT_LOCALE_ID, LOCALE_IDS, type LocaleId } from '../src/i18n/locale-id.ts';
+import { SITE_ORIGIN_PLACEHOLDER } from '../src/core/site-origin.ts';
 import { localePathSegment } from '../src/i18n/locale-path.ts';
 import {
   SITE_COPY,
@@ -26,20 +27,38 @@ export const SITE_NAME = 'Bible Cross-References';
  * `SITE_ORIGIN` to build for another location, e.g. `BASE_PATH=/` for the root of a domain.
  */
 export const DEPLOY_BASE = '/bible-cross-references/';
-export const SITE_ORIGIN = process.env['SITE_ORIGIN'] ?? 'https://trekhleb.dev';
 
 /**
- * A base path always ends in a slash. Vite normalizes its own, but `SITE_URL` is built here and
- * is what absolute share links are resolved against: without the slash, `new URL('pt/…', '…/foo')`
- * replaces `foo` instead of extending it, so a Portuguese link shared from a build at
- * `BASE_PATH=/foo` would point at `/pt/…` and 404.
+ * The origin this build carries.
+ *
+ * A static build bakes its origin in. The self-hosted image sets `SITE_ORIGIN_RUNTIME=1`, which
+ * writes a placeholder instead; the server substitutes the origin it is given at startup. Every
+ * other build keeps the publishing behaviour and resolves `SITE_ORIGIN` here.
+ */
+export function siteOriginFrom(env: NodeJS.ProcessEnv): string {
+  if (env['SITE_ORIGIN_RUNTIME'] === '1') {
+    return SITE_ORIGIN_PLACEHOLDER;
+  }
+  const configured = env['SITE_ORIGIN']?.trim();
+  return configured === undefined || configured === '' ? 'https://trekhleb.dev' : configured;
+}
+
+export const SITE_ORIGIN = siteOriginFrom(process.env);
+
+/**
+ * A base path always ends in a slash. Vite normalizes its own, but `SITE_URL` is built here:
+ * without the slash, `new URL('pt/…', '…/foo')` replaces `foo` instead of extending it, so a
+ * Portuguese page URL from a build at `BASE_PATH=/foo` would point at `/pt/…` and 404.
  */
 function withTrailingSlash(path: string): string {
   return path.endsWith('/') ? path : `${path}/`;
 }
 /**
- * The published site, e.g. `https://trekhleb.dev/bible-cross-references/`. Links meant for others
- * (copied quotes) point here even from the dev server, which runs at the root.
+ * The published site root, e.g. `https://trekhleb.dev/bible-cross-references/`.
+ *
+ * The app does not read this: a copied quote uses the origin the reader actually reached the site
+ * through, which is what makes the self-hosted image work on any host. It remains the build-time
+ * answer to "where is this deployed", used by the tests and available to build plugins.
  */
 export const SITE_URL = new URL(
   withTrailingSlash(process.env['BASE_PATH'] ?? DEPLOY_BASE),
