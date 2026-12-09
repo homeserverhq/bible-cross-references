@@ -495,13 +495,17 @@ read-only API routes as MCP tools over Streamable HTTP at `/mcp`.
 
 ```sh
 cd mcp
-docker build -t biblecr-mcp .
-docker run -d --name biblecr-mcp --network dock-ext \
-    -p 6091:6091 \
+docker build -t biblecr-mcp:latest .
+docker run -d --name biblecr-mcp \
     -e BIBLECR_BASE_URL="http://biblecr-api:3000" \
-    -e MCP_SERVER_PORT=6091 \
-    biblecr-mcp
+    -e BIBLECR_PUBLIC_URL="https://bible.example.org" \
+    -e MCP_SERVER_PORT=80 \
+    biblecr-mcp:latest
 ```
+
+`BIBLECR_PUBLIC_URL` is the address readers open, including any base path, and the tool responses
+carry `webUrl` links built from it. `BIBLECR_WEB_VIEW=threads` points those links at the reading
+view instead of the default cross-reference graph.
 
 The backend needs at least one API key. The MCP server stores no keys and has no write tools. See
 [`mcp/README.md`](mcp/README.md) for the tool list, client configuration and test harness.

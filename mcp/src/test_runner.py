@@ -27,6 +27,30 @@ API_KEY = os.environ.get("API_KEY", "")
 # runs in a container that is reachable by name instead of a published port.
 MCP_URL = os.environ.get("MCP_URL", f"http://localhost:{MCP_SERVER_PORT}/mcp")
 
+# The address readers can open, as the server was configured with it: links in responses are
+# built from the same value. Set BIBLECR_WEB_VIEW=threads when the server under test opens the
+# reading view instead of the default graph view.
+PUBLIC_URL = os.environ.get("BIBLECR_PUBLIC_URL", "").rstrip("/")
+WEB_VIEW = (
+    "threads"
+    if os.environ.get("BIBLECR_WEB_VIEW", "").strip().lower() == "threads"
+    else "graph"
+)
+
+if not PUBLIC_URL:
+    raise SystemExit(
+        "BIBLECR_PUBLIC_URL must be set to the same value the server was given, so the "
+        "harness can check the links it returns."
+    )
+
+
+def web_url(osis: str, translation: str = "kjv") -> str:
+    """The link a response should carry for one verse or chapter."""
+    page = "threads/" if WEB_VIEW == "threads" else ""
+    url = f"{PUBLIC_URL}/{page}?ref={osis}"
+    return url if translation == "kjv" else f"{url}&t={translation}"
+
+
 # MCP_HEADERS contains ONLY the Authorization header.
 # Content-Type and Accept are added inside MCPSession.__init__.
 MCP_HEADERS = {
@@ -358,6 +382,28 @@ def check_meta(data: Any) -> Optional[str]:
     return None
 
 
+def check_record_web_url(
+    record: Any, osis: str, translation: str = "kjv"
+) -> Optional[str]:
+    """Check one record's link against what the server should have built."""
+    if not isinstance(record, dict):
+        return "expected a dict record"
+    expected = web_url(osis, translation)
+    actual = record.get("webUrl")
+    if actual != expected:
+        return f"webUrl: expected {expected}, got {actual}"
+    return None
+
+
+def check_no_web_url(record: Any) -> Optional[str]:
+    """Common-mode records must not carry a link."""
+    if not isinstance(record, dict):
+        return "expected a dict record"
+    if "webUrl" in record:
+        return "common record unexpectedly includes webUrl"
+    return None
+
+
 def check_books_common(data: Any) -> Optional[str]:
     books = get_list_items(data)
     if not books:
@@ -367,7 +413,7 @@ def check_books_common(data: Any) -> Optional[str]:
         return "book is missing id or name"
     if "ordinal" in first:
         return "common book unexpectedly includes ordinal"
-    return None
+    return check_no_web_url(first)
 
 
 def check_books_full(data: Any) -> Optional[str]:
@@ -389,7 +435,7 @@ def check_book(data: Any) -> Optional[str]:
         return f"expected Gen, got {book.get('id')}"
     if not book.get("chapters"):
         return "book has no chapters"
-    return None
+    return check_record_web_url(book, "Gen.1")
 
 
 def check_chapters_common(data: Any) -> Optional[str]:
@@ -400,7 +446,7 @@ def check_chapters_common(data: Any) -> Optional[str]:
         return f"expected Ps, got {data.get('book')}"
     if "range" in chapters[0]:
         return "common chapter unexpectedly includes range"
-    return None
+    return check_no_web_url(chapters[0])
 
 
 def check_chapters_full(data: Any) -> Optional[str]:
@@ -411,7 +457,7 @@ def check_chapters_full(data: Any) -> Optional[str]:
         return f"expected Ps, got {data.get('book')}"
     if "range" not in chapters[0]:
         return "full chapter is missing range"
-    return None
+    return check_record_web_url(chapters[0], "Ps.1")
 
 
 def check_chapter(data: Any) -> Optional[str]:
@@ -426,7 +472,7 @@ def check_chapter(data: Any) -> Optional[str]:
         return f"expected chapter 13, got {chapter.get('chapter')}"
     if not chapter.get("verses"):
         return "chapter has no verses"
-    return None
+    return check_record_web_url(chapter, "1Cor.13")
 
 
 def check_verse_common(data: Any) -> Optional[str]:
@@ -441,7 +487,7 @@ def check_verse_common(data: Any) -> Optional[str]:
         return "common verse is missing text"
     if "verseIndex" in verse:
         return "common verse unexpectedly includes verseIndex"
-    return None
+    return check_record_web_url(verse, "John.3.16")
 
 
 def check_verse_full(data: Any) -> Optional[str]:
@@ -454,7 +500,16 @@ def check_verse_full(data: Any) -> Optional[str]:
         return f"expected John.3.16, got {verse.get('osis')}"
     if "verseIndex" not in verse:
         return "full verse is missing verseIndex"
-    return None
+    return check_record_web_url(verse, "John.3.16")
+
+
+def check_verse_translation(data: Any) -> Optional[str]:
+    if not isinstance(data, dict):
+        return "expected a dict"
+    verse = data.get("verse")
+    if not isinstance(verse, dict):
+        return "missing verse"
+    return check_record_web_url(verse, "John.3.16", "bsb")
 
 
 def check_resolve_verse(data: Any) -> Optional[str]:
@@ -467,7 +522,7 @@ def check_resolve_verse(data: Any) -> Optional[str]:
         return f"expected verse, got {result.get('kind')}"
     if result.get("osis") != "John.3.16":
         return f"expected John.3.16, got {result.get('osis')}"
-    return None
+    return check_record_web_url(result, "John.3.16")
 
 
 def check_resolve_chapter(data: Any) -> Optional[str]:
@@ -478,7 +533,9 @@ def check_resolve_chapter(data: Any) -> Optional[str]:
         return "missing result"
     if result.get("kind") != "chapter":
         return f"expected chapter, got {result.get('kind')}"
-    return None
+    if result.get("osis") != "Ps.23":
+        return f"expected Ps.23, got {result.get('osis')}"
+    return check_record_web_url(result, "Ps.23")
 
 
 def check_search_common(data: Any) -> Optional[str]:
@@ -489,7 +546,7 @@ def check_search_common(data: Any) -> Optional[str]:
         return "common search result is missing text"
     if "verseIndex" in verses[0]:
         return "common search result unexpectedly includes verseIndex"
-    return None
+    return check_search_urls(verses)
 
 
 def check_search_full(data: Any) -> Optional[str]:
@@ -498,6 +555,14 @@ def check_search_full(data: Any) -> Optional[str]:
         return "no verses returned"
     if "verseIndex" not in verses[0]:
         return "full search result is missing verseIndex"
+    return check_search_urls(verses)
+
+
+def check_search_urls(verses: list[dict[str, Any]]) -> Optional[str]:
+    for verse in verses:
+        problem = check_record_web_url(verse, str(verse.get("osis")))
+        if problem:
+            return problem
     return None
 
 
@@ -510,6 +575,15 @@ def check_traverse(data: Any) -> Optional[str]:
     stats = data.get("stats")
     if not isinstance(stats, dict) or stats.get("returnedVerses", 0) < 1:
         return "traversal returned no verses"
+    root = data.get("root")
+    problem = check_record_web_url(root, "John.3.16")
+    if problem:
+        return problem
+    for level in levels:
+        for verse in level.get("verses", []):
+            problem = check_record_web_url(verse, str(verse.get("osis")))
+            if problem:
+                return problem
     return None
 
 
@@ -542,7 +616,7 @@ def check_link_common(data: Any) -> Optional[str]:
         return "common link unexpectedly includes targetStart"
     if "id" not in link or "from" not in link or "target" not in link:
         return "common link is missing id, from or target"
-    return None
+    return check_link_urls(link)
 
 
 def check_link_full(data: Any) -> Optional[str]:
@@ -553,6 +627,18 @@ def check_link_full(data: Any) -> Optional[str]:
         return "missing link"
     if "targetStart" not in link:
         return "full link is missing targetStart"
+    return check_link_urls(link)
+
+
+def check_link_urls(link: dict[str, Any]) -> Optional[str]:
+    """Both ends carry a link; a range link opens on its first target verse."""
+    problem = check_record_web_url({"webUrl": link.get("fromWebUrl")}, str(link.get("from")))
+    if problem:
+        return f"from {problem}"
+    target = link.get("targetStart") or str(link.get("target", "")).split("-", 1)[0]
+    problem = check_record_web_url({"webUrl": link.get("targetWebUrl")}, str(target))
+    if problem:
+        return f"target {problem}"
     return None
 
 
@@ -674,6 +760,7 @@ async def main():
     print("# Test Report — BibleCR MCP Server")
     print(f"\n**Date**: {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
     print(f"**Server**: {MCP_URL}")
+    print(f"**Public URL**: {PUBLIC_URL} ({WEB_VIEW} view)")
     print(f"**Run ID**: {rid}")
     print()
 
@@ -798,6 +885,13 @@ async def main():
             "search_verses",
             {"q": "shepherd", "limit": 5, "include_all_fields": True},
             check=check_search_full,
+        )
+        await run_test(
+            session,
+            "C7 get_verse John 3:16 (bsb link)",
+            "get_verse",
+            {"reference": "John 3:16", "translation": "bsb"},
+            check=check_verse_translation,
         )
 
         # ------------------------------------------------------------------

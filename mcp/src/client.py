@@ -90,6 +90,29 @@ class BibleCRClient:
             raise ValueError(
                 "BibleCR URL required. Set BIBLECR_BASE_URL env var or pass base_url."
             )
+        # The address readers can open. One container serves the UI and the API on the same
+        # origin, so the internal base URL is a usable fallback; a deployment behind a
+        # different public address (or under a base path) sets BIBLECR_PUBLIC_URL instead.
+        self.public_url = (
+            os.getenv("BIBLECR_PUBLIC_URL", "").rstrip("/") or self.base_url
+        )
+        self.web_view = (
+            "threads"
+            if os.getenv("BIBLECR_WEB_VIEW", "").strip().lower() == "threads"
+            else "graph"
+        )
+
+    def web_url(self, osis: str, translation: str = "kjv") -> str:
+        """The page that shows one verse or chapter, e.g. `https://host/?ref=John.3.16`.
+
+        `osis` is a verse ID (`John.3.16`) or a chapter ID (`Isa.53`). The view comes from
+        `BIBLECR_WEB_VIEW`: `graph` (the default) opens the cross-reference graph,
+        `threads` opens the reading view. A non-default translation is named in the link
+        so the page shows the same text the caller was given.
+        """
+        page = "threads/" if self.web_view == "threads" else ""
+        url = f"{self.public_url}/{page}?ref={osis}"
+        return url if translation == "kjv" else f"{url}&t={translation}"
 
     def _get_headers(self, api_key: Optional[str] = None) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -177,14 +200,22 @@ class BibleCRClient:
     ) -> Any:
         data = await self.get("/api/v1/books", api_key)
         books = data.get("books", [])
+        # Added before filtering so it is a full-field-only extra: the common set does not
+        # carry a link per book, and the 66 links are not worth their bytes by default.
+        for book in books:
+            if isinstance(book, dict) and isinstance(book.get("id"), str):
+                book["webUrl"] = self.web_url(f"{book['id']}.1")
         if not include_all_fields:
             books = _filter_fields(books, COMMON_FIELDS["book"])
         return _denormalize_response({"apiVersion": data.get("apiVersion"), "books": books})
 
     async def get_book(self, book: str, api_key: Optional[str] = None) -> Any:
-        return _denormalize_response(
-            await self.get(f"/api/v1/books/{quote(book, safe='')}", api_key)
-        )
+        data = await self.get(f"/api/v1/books/{quote(book, safe='')}", api_key)
+        record = data.get("book")
+        if isinstance(record, dict) and isinstance(record.get("id"), str):
+            # No book-level page exists, so the link opens the book's first chapter.
+            record["webUrl"] = self.web_url(f"{record['id']}.1")
+        return _denormalize_response(data)
 
     async def list_book_chapters(
         self,
@@ -194,6 +225,11 @@ class BibleCRClient:
     ) -> Any:
         data = await self.get(f"/api/v1/books/{quote(book, safe='')}/chapters", api_key)
         chapters = data.get("chapters", [])
+        # Before filtering, for the same reason as the book list: 150 chapter links for
+        # Psalms are only worth carrying when the caller asked for full fields.
+        for chapter in chapters:
+            if isinstance(chapter, dict) and isinstance(chapter.get("osis"), str):
+                chapter["webUrl"] = self.web_url(chapter["osis"])
         if not include_all_fields:
             chapters = _filter_fields(chapters, COMMON_FIELDS["chapter"])
         return _denormalize_response(
@@ -210,12 +246,14 @@ class BibleCRClient:
         chapter: int,
         api_key: Optional[str] = None,
     ) -> Any:
-        return _denormalize_response(
-            await self.get(
-                f"/api/v1/books/{quote(book, safe='')}/chapters/{chapter}",
-                api_key,
-            )
+        data = await self.get(
+            f"/api/v1/books/{quote(book, safe='')}/chapters/{chapter}",
+            api_key,
         )
+        record = data.get("chapter")
+        if isinstance(record, dict) and isinstance(record.get("osis"), str):
+            record["webUrl"] = self.web_url(record["osis"])
+        return _denormalize_response(data)
 
     # =========================================================================
     # Verses & Search
@@ -240,6 +278,10 @@ class BibleCRClient:
         )
         if not include_all_fields:
             data["verse"] = _filter_fields(data.get("verse", {}), COMMON_FIELDS["verse"])
+        record = data.get("verse")
+        if isinstance(record, dict) and isinstance(record.get("osis"), str):
+            # After filtering: the link belongs to the common answer, not to the full one.
+            record["webUrl"] = self.web_url(record["osis"], translation)
         return _denormalize_response(data)
 
     async def search_verses(
@@ -260,12 +302,17 @@ class BibleCRClient:
         data = await self.get("/api/v1/search", api_key, params=params)
         if not include_all_fields:
             data["verses"] = _filter_fields(data.get("verses", []), COMMON_FIELDS["verse"])
+        for verse in data.get("verses", []):
+            if isinstance(verse, dict) and isinstance(verse.get("osis"), str):
+                verse["webUrl"] = self.web_url(verse["osis"], translation)
         return _denormalize_response(data)
 
     async def resolve_reference(self, q: str, api_key: Optional[str] = None) -> Any:
-        return _denormalize_response(
-            await self.get("/api/v1/reference/resolve", api_key, params={"q": q})
-        )
+        data = await self.get("/api/v1/reference/resolve", api_key, params={"q": q})
+        result = data.get("result")
+        if isinstance(result, dict) and isinstance(result.get("osis"), str):
+            result["webUrl"] = self.web_url(result["osis"])
+        return _denormalize_response(data)
 
     async def resolve_verse(self, reference: str, api_key: Optional[str] = None) -> str:
         """Resolve an OSIS or human reference to an OSIS verse ID.
@@ -325,13 +372,19 @@ class BibleCRClient:
         }
         if seed:
             params["seed"] = seed
-        return _denormalize_response(
-            await self.get(
-                f"/api/v1/cross-references/{quote(osis, safe='')}",
-                api_key,
-                params=params,
-            )
+        data = await self.get(
+            f"/api/v1/cross-references/{quote(osis, safe='')}",
+            api_key,
+            params=params,
         )
+        root = data.get("root")
+        if isinstance(root, dict) and isinstance(root.get("osis"), str):
+            root["webUrl"] = self.web_url(root["osis"], translation)
+        for level in data.get("levels", []):
+            for verse in level.get("verses", []) if isinstance(level, dict) else []:
+                if isinstance(verse, dict) and isinstance(verse.get("osis"), str):
+                    verse["webUrl"] = self.web_url(verse["osis"], translation)
+        return _denormalize_response(data)
 
     async def get_link(
         self,
@@ -340,8 +393,17 @@ class BibleCRClient:
         include_all_fields: bool = False,
     ) -> Any:
         data = await self.get(f"/api/v1/links/{link_id}", api_key)
+        link = data.get("link", {})
+        # A range link has no single target page; its first verse is the page to open.
+        target = link.get("targetStart") or str(link.get("target", "")).split("-", 1)[0]
+        urls = {
+            "fromWebUrl": self.web_url(str(link.get("from", ""))),
+            "targetWebUrl": self.web_url(str(target)),
+        }
         if not include_all_fields:
-            data["link"] = _filter_fields(data.get("link", {}), COMMON_FIELDS["link"])
+            link = _filter_fields(link, COMMON_FIELDS["link"])
+        link.update(urls)
+        data["link"] = link
         return _denormalize_response(data)
 
     async def get_stats(

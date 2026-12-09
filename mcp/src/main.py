@@ -167,6 +167,8 @@ async def list_books(
 ) -> dict[str, Any]:
     """List the 66 books of the Bible.
 
+    Each book carries a `webUrl` only when full fields are requested.
+
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -186,6 +188,8 @@ async def get_book(
 ) -> dict[str, Any]:
     """Get one book and its chapter list.
 
+    The book carries a `webUrl` that opens its first chapter.
+
     Args:
         book: Book name, alias or OSIS book ID, e.g. Genesis, Gen or 1 Corinthians.
     """
@@ -203,6 +207,8 @@ async def list_book_chapters(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """List the chapters of one book.
+
+    Each chapter carries a `webUrl` only when full fields are requested.
 
     Args:
         book: Book name, alias or OSIS book ID, e.g. Psalms, Ps or 1 Corinthians.
@@ -227,6 +233,8 @@ async def get_chapter(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """Get one chapter and its verse list.
+
+    The chapter carries a `webUrl` that opens it in the site.
 
     Args:
         book: Book name, alias or OSIS book ID, e.g. 1 Corinthians, 1Cor or John.
@@ -253,6 +261,8 @@ async def get_verse(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """Get one verse with its text and cross-reference counts.
+
+    The verse carries a `webUrl` that opens it in the site.
 
     Args:
         reference: OSIS verse ID (John.3.16) or a human reference (John 3:16).
@@ -285,6 +295,8 @@ async def search_verses(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """Search verse text in one translation.
+
+    Each result carries a `webUrl` that opens that verse in the site.
 
     Args:
         q: Search keyword or phrase.
@@ -322,6 +334,8 @@ async def resolve_reference(
 ) -> dict[str, Any]:
     """Resolve a human reference such as John 3:16 to OSIS.
 
+    The result carries a `webUrl` that opens the resolved verse or chapter.
+
     Args:
         q: Human-readable reference, e.g. John 3:16 or Psalm 23.
     """
@@ -350,6 +364,8 @@ async def traverse_cross_references(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """Traverse the cross-reference graph from one verse.
+
+    The root and every returned verse carry a `webUrl` that opens it in the site.
 
     Args:
         reference: OSIS verse ID (John.3.16) or a human reference (John 3:16).
@@ -397,6 +413,8 @@ async def get_link(
     ctx: Context = None,
 ) -> dict[str, Any]:
     """Get one cross-reference link by ID.
+
+    The link carries `fromWebUrl` and `targetWebUrl`, so either end can be opened.
 
     Args:
         id: Cross-reference link ID.
